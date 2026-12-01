@@ -1,353 +1,408 @@
-from datetime import datetime
+import importlib.util
 import os
 import subprocess
 import sys
-import tkinter as tk
-from tkinter import ttk
+import urllib.request
+from datetime import datetime
+
+
+def setup_environment():
+    try:
+        import pip  # noqa: F401
+    except ImportError:
+        get_pip_path = os.path.join(os.getcwd(), "get-pip.py")
+        url = "https://bootstrap.pypa.io/get-pip.py"
+        urllib.request.urlretrieve(url, get_pip_path)
+        subprocess.run([sys.executable, get_pip_path], check=True)
+        if os.path.exists(get_pip_path):
+            os.remove(get_pip_path)
+
+    required = {
+        "streamlit": "streamlit",
+        "cv2": "opencv-python",
+        "pandas": "pandas",
+        "numpy": "numpy",
+        "qrcode": "qrcode",
+        "PIL": "pillow",
+    }
+
+    for module, package in required.items():
+        if importlib.util.find_spec(module) is None:
+            subprocess.run([sys.executable, "-m", "pip", "install", package], check=True)
+
+
+setup_environment()
+
+import cv2
 import numpy as np
 import pandas as pd
+import qrcode
+import streamlit as st
 
-# 1. Dataset of Job Applications
-job_database = {
-    "Job Title": [
-        "SSC MTS (Multi-Tasking Staff)",
-        "SSC GD Constable",
-        "SSC CHSL (10+2 Level)",
-        "Railway Group D",
-        "UPSC Civil Services (IAS/IPS)",
-        "Software Engineer Trainee",
-        "Banking Exam (SBI PO)",
-    ],
-    "Category": [
-        "Central Govt",
-        "Defence / Security",
-        "Central Govt",
-        "Railways",
-        "Civil Services",
-        "IT / Tech",
-        "Banking",
-    ],
-    "Min Age": [18, 18, 18, 18, 21, 18, 21],
-    "Max Age": [25, 23, 27, 33, 32, 28, 30],
-    "Required Qualification": [
-        "10th Standard",
-        "10th Standard",
-        "12th Standard",
-        "10th Standard",
-        "Degree Required",
-        "Degree Required",
-        "Degree Required",
-    ],
-    "Specific Degree": [
-        "Any",
-        "Any",
-        "Any",
-        "Any",
-        "Any Degree",
-        "B.Tech / BE / BCA",
-        "Any Degree",
-    ],
-    "Min 10th %": [50, 50, 50, 50, 50, 60, 50],
-    "Min 12th %": [0, 0, 50, 0, 50, 60, 50],
-    "Opening Date": [
-        "01-07-2026",
-        "05-09-2026",
-        "12-08-2026",
-        "10-06-2026",
-        "04-02-2026",
-        "10-06-2026",
-        "01-07-2026",
-    ],
-    "Closing Date": [
-        "30-08-2026",
-        "10-10-2026",
-        "15-09-2026",
-        "15-07-2026",
-        "27-02-2026",
-        "30-08-2026",
-        "31-08-2026",
-    ],
-    "Apply Link": [
-        "https://ssc.gov.in",
-        "https://ssc.gov.in",
-        "https://ssc.gov.in",
-        "https://indianrailways.gov.in",
-        "https://upsconline.nic.in",
-        "https://careers.example.com/software-engineer",
-        "https://ibps.in",
-    ],
-}
+HAS_TORCH = False
+try:
+    import torch
 
-df = pd.DataFrame(job_database)
+    HAS_TORCH = True
+except ImportError:
+    HAS_TORCH = False
+
+if __name__ == "__main__" and not st.runtime.exists():
+    subprocess.run([sys.executable, "-m", "streamlit", "run", __file__], check=False)
+    sys.exit()
+
+st.set_page_config(page_title="Presidency University Attendance Analytics", layout="wide", page_icon="🎓")
+
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #0f172a !important;
+        color: #f8fafc !important;
+    }
+    .univ-card {
+        border: 2px solid #3b82f6;
+        border-radius: 14px;
+        padding: 24px;
+        background-color: #1e293b;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+        margin-bottom: 25px;
+        text-align: center;
+    }
+    .univ-header-link {
+        text-decoration: none !important;
+        display: inline-block;
+    }
+    .univ-header {
+        color: #60a5fa;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        margin-bottom: 4px;
+        transition: color 0.3s ease, transform 0.2s ease;
+    }
+    .univ-header-link:hover .univ-header {
+        color: #93c5fd;
+        transform: scale(1.02);
+    }
+    .univ-address {
+        text-align: center;
+        color: #94a3b8;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 5px;
+    }
+    .stTextInput label, .stSelectbox label, .stSlider label {
+        color: #f8fafc !important;
+        font-weight: 700 !important;
+        font-size: 15px !important;
+    }
+    .stTextInput input, .stSelectbox div[data-baseweb="select"] {
+        background-color: #0f172a !important;
+        color: #ffffff !important;
+        border: 2px solid #334155 !important;
+        border-radius: 8px !important;
+        font-size: 15px !important;
+        font-weight: 500 !important;
+    }
+    @keyframes popIn {
+        0% { transform: scale(0.6); opacity: 0; }
+        70% { transform: scale(1.1); opacity: 1; }
+        100% { transform: scale(1.0); opacity: 1; }
+    }
+    .status-present-badge {
+        animation: popIn 0.5s ease-out forwards;
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        color: white;
+        font-weight: 900;
+        font-size: 28px;
+        letter-spacing: 2px;
+        text-align: center;
+        padding: 16px 20px;
+        border-radius: 10px;
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+        margin: 20px 0;
+    }
+    .section-border {
+        border-left: 5px solid #3b82f6;
+        padding-left: 14px;
+        margin-top: 20px;
+        margin-bottom: 18px;
+    }
+    .section-border h3 {
+        color: #f8fafc !important;
+        font-weight: 800 !important;
+        font-size: 20px !important;
+        margin: 0 !important;
+    }
+    .stTabs [data-baseweb="tab"] {
+        color: #94a3b8 !important;
+        font-weight: 600 !important;
+    }
+    .stTabs [aria-selected="true"] {
+        color: #60a5fa !important;
+    }
+    </style>
+""",
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="univ-card">
+        <a href="https://presidencyuniversity.in/" target="_blank" class="univ-header-link">
+            <div class="univ-header">🎓 PRESIDENCY UNIVERSITY</div>
+        </a>
+        <div class="univ-address">Rajanukunte, Yelahanka, Bengaluru, Karnataka</div>
+    </div>
+""",
+    unsafe_allow_html=True,
+)
+
+if HAS_TORCH and torch.cuda.is_available():
+    gpu_name = torch.cuda.get_device_name(0)
+    st.sidebar.success(f"⚡ GPU Accelerated: {gpu_name}")
+else:
+    st.sidebar.info("💻 Mode: CPU Processing (Laptop Environment)")
+
+os.makedirs("QRCodes", exist_ok=True)
+attendance_file = "attendance.csv"
+columns = ["Name", "USN", "Subject", "Date", "Time"]
+
+if os.path.exists(attendance_file):
+    attendance = pd.read_csv(attendance_file, dtype=str).fillna("")
+    if "Subject" not in attendance.columns:
+        attendance["Subject"] = "General Class"
+    attendance = attendance[columns]
+else:
+    attendance = pd.DataFrame(columns=columns)
+
+if "form_key" not in st.session_state:
+    st.session_state.form_key = 0
 
 
-# Helper function to open URL directly in Google Chrome
-def open_in_chrome(url):
-    if sys.platform == "win32":
-        # Windows Chrome Paths
-        chrome_paths = [
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-            os.path.expanduser(
-                r"~\AppData\Local\Google\Chrome\Application\chrome.exe"
-            ),
-        ]
-        opened = False
-        for path in chrome_paths:
-            if os.path.exists(path):
-                subprocess.Popen([path, url])
-                opened = True
-                break
-        if not opened:
-            # Fallback to default browser if Chrome executable is not in standard paths
-            import webbrowser
-
-            webbrowser.open_new_tab(url)
-    elif sys.platform == "darwin":  # macOS
-        subprocess.Popen(["open", "-a", "Google Chrome", url])
-    else:  # Linux
-        try:
-            subprocess.Popen(["google-chrome", url])
-        except FileNotFoundError:
-            import webbrowser
-
-            webbrowser.open_new_tab(url)
+def build_analytics_df(df: pd.DataFrame) -> pd.DataFrame:
+    analytics = df.copy()
+    analytics["Name"] = analytics["Name"].astype(str).str.strip()
+    analytics["USN"] = analytics["USN"].astype(str).str.strip()
+    analytics["Subject"] = analytics["Subject"].astype(str).str.strip()
+    analytics["Date_dt"] = pd.to_datetime(analytics["Date"], errors="coerce")
+    analytics["Time_dt"] = pd.to_datetime(analytics["Time"], format="%H:%M:%S", errors="coerce")
+    analytics["Hour"] = analytics["Time_dt"].dt.hour
+    analytics["Day_of_Week"] = analytics["Date_dt"].dt.day_name()
+    return analytics
 
 
-# Helper function to convert date string into Python date object
-def parse_date(date_str):
-    return datetime.strptime(date_str, "%d-%m-%Y").date()
+tab1, tab2, tab3 = st.tabs(["📝 Record Attendance", "📋 Attendance Log & Management", "📈 Attendance Analytics"])
 
+with tab1:
+    st.markdown('<div class="section-border"><h3>1. Select Subject & Enter Student Details</h3></div>', unsafe_allow_html=True)
 
-# 2. Strict Search Engine
-def find_jobs():
-    try:
-        user_age = int(age_entry.get())
-        user_10th = float(tenth_entry.get())
-        user_12th = float(twelfth_entry.get())
-        user_edu = edu_combobox.get()
+    subject_list = [
+        "Java Programming Lab",
+        "Database Management Systems",
+        "Data Structures & Algorithms",
+        "Operating Systems",
+        "Web Technologies",
+        "General Class",
+    ]
+    selected_subject = st.selectbox("Course / Subject Name", subject_list, key=f"subj_{st.session_state.form_key}")
 
-        # Clear output display
-        display_text.config(state="normal")
-        display_text.delete("1.0", tk.END)
+    col1, col2 = st.columns(2)
+    with col1:
+        input_name = st.text_input("Student Name", key=f"name_{st.session_state.form_key}", placeholder="e.g. Rahul Sharma")
+    with col2:
+        input_usn = st.text_input("USN / Registration No.", key=f"usn_{st.session_state.form_key}", placeholder="e.g. 1PU21CS001")
 
-        # Condition 1: Age verification
-        age_mask = np.logical_and(
-            df["Min Age"].values <= user_age, user_age <= df["Max Age"].values
-        )
+    if input_name and input_usn:
+        clean_name = str(input_name).strip()
+        clean_usn = str(input_usn).strip()
+        qr_data = f"{clean_name},{clean_usn}"
+        qr_img = qrcode.make(qr_data)
+        qr_path = os.path.join("QRCodes", f"{clean_usn}.png")
+        qr_img.save(qr_path)
 
-        # Condition 2: Percentage check
-        tenth_mask = df["Min 10th %"].values <= user_10th
-        twelfth_mask = df["Min 12th %"].values <= user_12th
+        st.success(f"QR Code generated for **{clean_name}** ({clean_usn})")
+        st.markdown('<div class="section-border"><h3>2. Scan QR Code</h3></div>', unsafe_allow_html=True)
+        st.info("Point the QR Code to your webcam and click **'Take Photo'**.")
 
-        # Condition 3: Qualification Check
-        if user_edu == "10th Standard":
-            edu_mask = df["Required Qualification"] == "10th Standard"
-        elif user_edu == "12th Standard":
-            edu_mask = (df["Required Qualification"] == "12th Standard") | (
-                df["Required Qualification"] == "10th Standard"
-            )
-        else:
-            degree_specific = df["Specific Degree"].str.contains(
-                user_edu, case=False, regex=False
-            ) | df["Specific Degree"].str.contains("Any", case=False)
+        camera_photo = st.camera_input("Camera Scanner", key=f"cam_{st.session_state.form_key}")
 
-            edu_mask = (
-                (df["Required Qualification"] == "Degree Required")
-                & degree_specific
-            ) | (df["Required Qualification"].isin(["10th Standard", "12th Standard"]))
+        if camera_photo is not None:
+            bytes_data = camera_photo.getvalue()
+            cv_img = cv2.imdecode(np.frombuffer(bytes_data, np.uint8), cv2.IMREAD_COLOR)
 
-        # Apply final combined mask
-        final_mask = age_mask & tenth_mask & twelfth_mask & edu_mask
-        filtered_df = df[final_mask].copy()
+            detector = cv2.QRCodeDetector()
+            data, _, _ = detector.detectAndDecode(cv_img)
 
-        if filtered_df.empty:
-            display_text.insert(
-                tk.END,
-                "No matching job applications found for your criteria.\n",
-            )
-            display_text.config(state="disabled")
-            return
+            if data and data.strip():
+                if "," in data:
+                    sname, susn = data.split(",", 1)
+                else:
+                    sname = clean_name
+                    susn = clean_usn if clean_usn else data.strip()
 
-        today = datetime.now().date()
+                sname = str(sname).strip()
+                susn = str(susn).strip()
+                today = datetime.now().strftime("%Y-%m-%d")
+                current_time = datetime.now().strftime("%H:%M:%S")
 
-        open_jobs = []
-        closed_jobs = []
+                exists = (
+                    (attendance["USN"] == susn)
+                    & (attendance["Date"] == today)
+                    & (attendance["Subject"] == selected_subject)
+                ).any()
 
-        for _, row in filtered_df.iterrows():
-            open_d = parse_date(row["Opening Date"])
-            close_d = parse_date(row["Closing Date"])
+                if not exists:
+                    new_entry = pd.DataFrame(
+                        [{"Name": sname, "USN": susn, "Subject": selected_subject, "Date": today, "Time": current_time}]
+                    )
+                    attendance = pd.concat([attendance, new_entry], ignore_index=True)
+                    attendance.to_csv(attendance_file, index=False)
 
-            if open_d <= today <= close_d:
-                open_jobs.append(row)
+                    st.markdown('<div class="status-present-badge">✓ MARKED PRESENT</div>', unsafe_allow_html=True)
+                    st.success(f"Attendance recorded for **{sname}** ({susn}) in **{selected_subject}** at {current_time}.")
+                else:
+                    st.warning(f"ℹ️ Attendance for **{sname}** ({susn}) was already recorded today for **{selected_subject}**.")
+
+                st.divider()
+                st.write("#### ❓ Process Next Student?")
+                col_yes, col_no = st.columns(2)
+
+                with col_yes:
+                    if st.button("➡️ Yes, Process Next", type="primary"):
+                        st.session_state.form_key += 1
+                        st.rerun()
+
+                with col_no:
+                    if st.button("🛑 Finish"):
+                        st.info("Session paused.")
             else:
-                closed_jobs.append(row)
+                st.error("❌ No QR Code detected. Adjust lighting and align the QR clearly.")
 
-        # Function to render aligned blocks
-        def render_table_block(title, jobs_list, header_tag):
-            display_text.insert(tk.END, f"\n=== {title} ===\n\n", header_tag)
+with tab2:
+    st.markdown('<div class="section-border"><h3>Daily Records & Controls</h3></div>', unsafe_allow_html=True)
 
-            if not jobs_list:
-                display_text.insert(
-                    tk.END, "  No applications in this status.\n\n"
-                )
-                return
+    if not attendance.empty:
+        col_metric1, col_metric2 = st.columns(2)
+        col_metric1.metric("Total Entries Today", int((attendance["Date"] == datetime.now().strftime("%Y-%m-%d")).sum()))
+        col_metric2.metric("Total Historical Records", int(len(attendance)))
 
-            # Column formatting
-            fmt = "{:<32} {:<18} {:<18} {:<10} {:<13} {:<13} "
-            header_str = fmt.format(
-                "Job Title",
-                "Category",
-                "Qualification",
-                "Age",
-                "Opening Date",
-                "Closing Date",
+        st.markdown("🔗 **To check detailed academic records, visit the [Linways Student Portal](https://presidencyuniversity.linways.com/student/).**")
+        st.divider()
+
+        col_search, col_dl = st.columns([3, 2])
+        with col_search:
+            search_query = st.text_input("🔍 Search Student Name or USN", "", placeholder="Type name or USN...").strip().lower()
+
+        with col_dl:
+            st.write("")
+            st.write("")
+            st.download_button(
+                label="📥 Download CSV Report",
+                data=attendance.to_csv(index=False),
+                file_name=f"Attendance_{datetime.now().strftime('%Y_%m_%d')}.csv",
+                mime="text/csv",
+                use_container_width=True,
             )
-            display_text.insert(
-                tk.END, header_str + "Apply Link\n", "table_header"
+
+        if search_query:
+            filtered_df = attendance[
+                attendance["Name"].str.lower().str.contains(search_query, na=False)
+                | attendance["USN"].str.lower().str.contains(search_query, na=False)
+            ]
+            st.dataframe(filtered_df, use_container_width=True)
+        else:
+            st.dataframe(attendance, use_container_width=True)
+
+        st.markdown('<div class="section-border"><h3>Delete Record</h3></div>', unsafe_allow_html=True)
+        col_del1, col_del2 = st.columns([2, 1])
+
+        with col_del1:
+            unique_usns = list(attendance["USN"].unique())
+            usn_to_delete = st.selectbox("Select USN to Delete", unique_usns)
+
+            if st.button("Delete Selected Student"):
+                attendance = attendance[attendance["USN"] != str(usn_to_delete)]
+                attendance.to_csv(attendance_file, index=False)
+                st.session_state.form_key += 1
+                st.success(f"Deleted USN: **{usn_to_delete}**")
+                st.rerun()
+
+        with col_del2:
+            st.write("")
+            st.write("")
+            if st.button("🚨 Clear All Records"):
+                empty_df = pd.DataFrame(columns=columns)
+                empty_df.to_csv(attendance_file, index=False)
+                st.session_state.form_key += 1
+                st.warning("All records cleared!")
+                st.rerun()
+    else:
+        st.info("No attendance records logged yet.")
+
+with tab3:
+    st.markdown('<div class="section-border"><h3>Attendance KPIs, Trends & Risk Analysis</h3></div>', unsafe_allow_html=True)
+
+    if not attendance.empty:
+        adf = build_analytics_df(attendance)
+
+        subject_options = ["All Subjects"] + sorted(adf["Subject"].dropna().unique().tolist())
+        chosen_subject = st.selectbox("Filter Analytics by Subject", subject_options)
+        threshold_pct = st.slider("Minimum Attendance Rate Threshold (%)", min_value=50, max_value=95, value=75, step=5)
+
+        sub_df = adf if chosen_subject == "All Subjects" else adf[adf["Subject"] == chosen_subject]
+
+        total_sessions = sub_df.groupby("Subject")["Date"].nunique().sum() if chosen_subject == "All Subjects" else sub_df["Date"].nunique()
+        unique_students = sub_df["USN"].nunique()
+        total_checkins = len(sub_df)
+        avg_rate = (total_checkins / (unique_students * total_sessions) * 100.0) if (unique_students and total_sessions) else 0.0
+
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Unique Students", int(unique_students))
+        k2.metric("Recorded Sessions", int(total_sessions))
+        k3.metric("Total Check-ins", int(total_checkins))
+        k4.metric("Overall Attendance Rate", f"{avg_rate:.1f}%")
+
+        st.divider()
+
+        c_left, c_right = st.columns(2)
+
+        with c_left:
+            st.subheader("Check-ins by Subject")
+            subj_counts = adf.groupby("Subject")["USN"].count().sort_values(ascending=False)
+            st.bar_chart(subj_counts)
+
+        with c_right:
+            st.subheader("Check-ins by Hour of Day")
+            hour_counts = sub_df["Hour"].dropna().astype(int).value_counts().sort_index()
+            hour_counts.index = [f"{h:02d}:00" for h in hour_counts.index]
+            st.bar_chart(hour_counts)
+
+        st.subheader("Daily Attendance Trend")
+        daily_counts = sub_df.groupby("Date")["USN"].count().sort_index()
+        st.line_chart(daily_counts)
+
+        st.subheader("Student Attendance Summary & Low-Attendance Watchlist")
+        student_summary = (
+            sub_df.groupby(["USN", "Name"])
+            .agg(
+                classes_attended=("Date", "nunique"),
+                total_logs=("Date", "count"),
+                first_checkin=("Time", "min"),
+                last_checkin=("Time", "max"),
             )
-            display_text.insert(tk.END, "-" * 135 + "\n")
-
-            for idx, item in enumerate(jobs_list):
-                row_str = fmt.format(
-                    item["Job Title"][:30],
-                    item["Category"][:16],
-                    item["Required Qualification"][:16],
-                    f"{item['Min Age']}-{item['Max Age']}",
-                    item["Opening Date"],
-                    item["Closing Date"],
-                )
-                display_text.insert(tk.END, row_str, "black_text")
-
-                # Format Apply Link in Blue
-                link_url = item["Apply Link"]
-                tag_name = f"link_{header_tag}_{idx}_{id(item)}"
-                display_text.insert(tk.END, link_url + "\n", ("blue_link", tag_name))
-
-                # Bind single click to open explicitly in Chrome
-                display_text.tag_bind(
-                    tag_name,
-                    "<Button-1>",
-                    lambda e, url=link_url: open_in_chrome(url),
-                )
-                display_text.tag_bind(
-                    tag_name,
-                    "<Enter>",
-                    lambda e: display_text.config(cursor="hand2"),
-                )
-                display_text.tag_bind(
-                    tag_name,
-                    "<Leave>",
-                    lambda e: display_text.config(cursor="xterm"),
-                )
-
-            display_text.insert(tk.END, "\n")
-
-        # Render Currently Open Block
-        render_table_block(
-            "🟢 CURRENTLY OPEN APPLICATIONS", open_jobs, "open_section"
+            .reset_index()
         )
-
-        # Render Closed Applications Block
-        render_table_block("🔴 CLOSED APPLICATIONS", closed_jobs, "closed_section")
-
-        display_text.config(state="disabled")
-
-    except ValueError:
-        display_text.config(state="normal")
-        display_text.delete("1.0", tk.END)
-        display_text.insert(
-            tk.END, "Please enter valid numbers for Age and Marks."
+        denom = max(int(total_sessions), 1)
+        student_summary["attendance_pct"] = ((student_summary["classes_attended"] / denom) * 100.0).round(1)
+        student_summary["status"] = np.where(
+            student_summary["attendance_pct"] < threshold_pct,
+            f"Below {threshold_pct}%",
+            "On Track",
         )
-        display_text.config(state="disabled")
+        student_summary = student_summary.sort_values(by="attendance_pct", ascending=True)
 
-
-# 3. GUI Window
-root = tk.Tk()
-root.title("Job Application Eligibility Portal")
-root.geometry("1180x620")
-
-# Form Inputs Section
-form_frame = ttk.LabelFrame(root, text=" Candidate Details ", padding=15)
-form_frame.pack(fill="x", padx=15, pady=10)
-
-ttk.Label(form_frame, text="Age:").grid(row=0, column=0, padx=5, pady=5)
-age_entry = ttk.Entry(form_frame, width=15)
-age_entry.insert(0, "18")
-age_entry.grid(row=0, column=1, padx=5, pady=5)
-
-ttk.Label(form_frame, text="10th Marks (%):").grid(
-    row=0, column=2, padx=5, pady=5
-)
-tenth_entry = ttk.Entry(form_frame, width=15)
-tenth_entry.insert(0, "75")
-tenth_entry.grid(row=0, column=3, padx=5, pady=5)
-
-ttk.Label(form_frame, text="Highest Education Level:").grid(
-    row=1, column=0, padx=5, pady=5
-)
-edu_combobox = ttk.Combobox(
-    form_frame,
-    values=[
-        "10th Standard",
-        "12th Standard",
-        "B.Tech",
-        "BE",
-        "BCA",
-        "BSc",
-        "B.Com",
-        "MCA",
-    ],
-    width=13,
-)
-edu_combobox.set("10th Standard")
-edu_combobox.grid(row=1, column=1, padx=5, pady=5)
-
-ttk.Label(form_frame, text="12th Marks (%):").grid(
-    row=1, column=2, padx=5, pady=5
-)
-twelfth_entry = ttk.Entry(form_frame, width=15)
-twelfth_entry.insert(0, "75")
-twelfth_entry.grid(row=1, column=3, padx=5, pady=5)
-
-btn = ttk.Button(form_frame, text="Search Job Applications", command=find_jobs)
-btn.grid(row=2, column=0, columnspan=4, pady=10)
-
-# Output Table Frame
-output_frame = ttk.LabelFrame(root, text=" Application Results ", padding=10)
-output_frame.pack(fill="both", expand=True, padx=15, pady=5)
-
-scroll_y = ttk.Scrollbar(output_frame, orient="vertical")
-scroll_x = ttk.Scrollbar(output_frame, orient="horizontal")
-
-display_text = tk.Text(
-    output_frame,
-    font=("Consolas", 10),
-    wrap="none",
-    yscrollcommand=scroll_y.set,
-    xscrollcommand=scroll_x.set,
-)
-
-# Scrollbar bindings
-scroll_y.config(command=display_text.yview)
-scroll_x.config(command=display_text.xview)
-
-scroll_y.pack(side="right", fill="y")
-scroll_x.pack(side="bottom", fill="x")
-display_text.pack(side="left", fill="both", expand=True)
-
-# Text Tag Styling
-display_text.tag_configure(
-    "open_section", foreground="green", font=("Consolas", 12, "bold")
-)
-display_text.tag_configure(
-    "closed_section", foreground="red", font=("Consolas", 12, "bold")
-)
-display_text.tag_configure(
-    "table_header", foreground="black", font=("Consolas", 10, "bold")
-)
-display_text.tag_configure("black_text", foreground="black")
-display_text.tag_configure("blue_link", foreground="blue", underline=True)
-
-# Run Application
-root.mainloop()
+        st.dataframe(student_summary, use_container_width=True)
+    else:
+        st.info("Record attendance in Tab 1 first to generate analytics charts and student summaries.")
